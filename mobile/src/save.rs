@@ -62,7 +62,8 @@ pub struct SaveData {
     pub seen_intro: bool,
     /// The ending story, played once Luna's home.
     pub seen_ending: bool,
-    /// Playtesting: every level open, though none counts as cleared.
+    /// Playtesting: every level open, though none counts as cleared. Only playtest builds honour
+    /// it (see `flow::unlocked`).
     pub unlock_all: bool,
     /// By level key ("mossy-2").
     pub levels: BTreeMap<String, LevelRecord>,

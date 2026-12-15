@@ -15,7 +15,7 @@ Controls: on a phone, slide the bar at the bottom left to walk and run (the furt
 hold the right half to crouch and let go to pounce (a tap hops, or climbs up when hanging), and
 swipe down there to let go of a branch or drop through it; the II button or Back pauses. On a keyboard,
 arrows or A/D to run (Shift walks), hold and release Space/Up/W to pounce, Down/S to let go or
-drop through, Esc/P to pause. Branches bounce: hold through a landing and let go as the ring at
+drop through, Esc/P to pause; on desktop, F11 or Alt+Enter goes fullscreen. Branches bounce: hold through a landing and let go as the ring at
 Kitty's feet glows blue to go higher, but bounce too high and the end of the branch snaps off.
 
 ## Building
@@ -25,13 +25,34 @@ Kitty's feet glows blue to go higher, but bounce too high and the end of the bra
 ./build.sh web        # build dist/; serve it with: python3 -m http.server -d dist 8000
 ./build.sh android    # build a debug APK: android/app/build/outputs/apk/debug/kitty-adventure-debug.apk
 ./build.sh install    # build it, install it on the phone connected over adb and start it
+./build.sh itch       # release builds for itch.io in target/itch/ (below)
 ./build.sh assets     # just stage the art and sounds
 cargo test --release  # levels are climbable, Kitty's physics, touch gestures, enemies, saves
 ```
 
 Every target first stages the art and sounds the game uses from `../assets` into `assets/`
-(git-ignored), which the desktop build reads from the working directory, the web build copies
-into `dist/`, and the Android build packages at the APK's asset root.
+(git-ignored), which the desktop build reads from beside the executable or else the working
+directory, the web build copies into `dist/`, and the Android build packages at the APK's asset
+root.
+
+These builds, and the debug APK, include a hidden way to open every level for testing (tap
+"Whisker Wood" on the map seven times): the `playtest` feature, on by default. Release builds
+leave it out with `--no-default-features`, and ignore a test save that has it.
+
+### Releases for itch.io
+
+`./build.sh itch` makes release builds in `target/itch/`, each folder ready for
+`butler push` and zipped beside it for uploading by hand:
+
+- `html5/`: the browser version, `index.html` at its root.
+- `linux/`: `kitty-adventure` and its `assets/`, for x86-64 Linux with glibc 2.34 or newer
+  (Ubuntu 22.04, Debian 12, Fedora 35, the Steam Deck); the build fails if it needs a newer one.
+- `windows/`: `KittyAdventure.exe` and its `assets/`, with Kitty's icon. It needs MinGW-w64
+  (`sudo apt install gcc-mingw-w64-x86-64`) and `rustup target add x86_64-pc-windows-gnu`, and
+  is skipped without them.
+
+Each desktop folder has a `.itch.toml` telling the itch app what to start. Paths from this computer
+are left out of the binaries.
 
 `ABIS=arm64-v8a ./build.sh android` builds for 64-bit ARM phones only, which is quicker. By default
 the APK also has `armeabi-v7a` (older 32-bit phones) and `x86_64` (the emulator).
@@ -85,14 +106,17 @@ targeting API 35. You can open it in Android Studio after running `./build.sh as
   folder against these two files.
 - **The assets** come straight from `mobile/assets`.
 - **The launcher icons** are made from `../assets/kitty.png` by `android/make_icons.py` (needs
-  Pillow); the PNGs are committed.
+  Pillow), along with the desktop window's icon and the Windows .exe's (`desktop/`); the images are
+  committed.
 
 ## Layout
 
 ```
 mobile/
   build.sh          build and run targets (above)
+  build.rs          puts Kitty's icon and the version into the Windows .exe
   Cargo.toml        the kitty_mobile crate: a library (for Android) and the `kitty` binary
+  desktop/          the desktop window's icons and the .exe's kitty.ico (from make_icons.py)
   src/
     lib.rs          screens (title, story, map, levels, pause, try again, level clear, clues,
                     endless) and the fixed 60 Hz loop
@@ -112,6 +136,7 @@ mobile/
                     (taps, drags, flings, keys) as pure logic the tests drive
     ui.rs           buttons for the menus and cards
     platform.rs     Android hooks over JNI (screen density, going to the background)
+    desktop.rs      desktop: assets beside the executable, the window's icon and size, fullscreen
     save.rs         progress as JSON (save.json, or localStorage on the web), merged on write
     hud.rs story.rs audio.rs items.rs effects.rs parallax.rs rng.rs consts.rs
   tests/            physics.rs (Kitty's jumps on the branches, snapping limbs and forks, and

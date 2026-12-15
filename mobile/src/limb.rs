@@ -513,7 +513,7 @@ impl Limb {
         let end = i == n || self.branch.broken_at == Some(i);
         let (a, b) = if end { (self.top_point(i - 1), self.top_point(i)) } else { (self.top_point(i), self.top_point(i + 1)) };
         let d = b - a;
-        d.y.atan2(d.x * self.direction)
+        crate::platform::angle_of(vec2(d.x * self.direction, d.y))
     }
 
     fn draw_decorations(&self, assets: &Assets, front: bool, time: f32, breeze: f32, tint: Color) {

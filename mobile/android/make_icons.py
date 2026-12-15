@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the app's launcher icons from Kitty's art: python3 make_icons.py
+"""Generate the app's launcher and desktop icons from Kitty's art: python3 make_icons.py
 
 For every density this writes the adaptive icon's layers (ic_launcher_foreground.png, Kitty's head;
 ic_launcher_background.png, a warm glow), which mipmap-anydpi/ic_launcher*.xml put together and
 every Android 8+ launcher uses, and the plain round badge (ic_launcher.png, ic_launcher_round.png)
-for anything that can't show adaptive icons. The PNGs are committed; rerun this only when the art
-changes. Needs Pillow.
+for anything that can't show adaptive icons. For the desktop builds it writes the same badge as the
+window's icon (mobile/desktop/icon_16/32/64.png, the sizes miniquad takes) and the Windows .exe's
+icon (mobile/desktop/kitty.ico, every size Explorer and the taskbar ask for). The images are
+committed; rerun this only when the art changes. Needs Pillow.
 """
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent.parent / "assets" / "kitty.png"
 RES = HERE / "app" / "src" / "main" / "res"
+DESKTOP = HERE.parent / "desktop"
 
 # Kitty's head in kitty.png (978x723, Kitty leaping to the right): everything right of her tail
 # down to the cheeks, then an ellipse round her chin fluff that leaves out her body and paws.
@@ -33,6 +36,10 @@ LEGACY_HEAD_RADIUS_DP = 21
 # 66 dp circle, so Kitty stays inside that and the glow reaches its edge colour at 72 dp.
 ADAPTIVE_HEAD_RADIUS_DP = 33
 ADAPTIVE_GLOW_RADIUS_DP = 36
+
+# The desktop window's icon sizes (miniquad's small, medium and big), and the .exe's.
+WINDOW_PX = (16, 32, 64)
+EXE_PX = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 # Warm cream in the middle to marigold at the edge, with a darker rim round the legacy badge.
 CENTRE = (255, 240, 196)
@@ -134,6 +141,15 @@ def main() -> None:
         adaptive_foreground(head, layer_px).save(folder / "ic_launcher_foreground.png", optimize=True)
         adaptive_background(layer_px).save(folder / "ic_launcher_background.png", optimize=True)
         print(f"{folder.relative_to(HERE)}: {icon.width} px icons, {layer_px} px adaptive layers")
+
+    DESKTOP.mkdir(exist_ok=True)
+    for px in WINDOW_PX:
+        legacy_icon(head, px).save(DESKTOP / f"icon_{px}.png", optimize=True)
+    exe = {px: legacy_icon(head, px) for px in EXE_PX}
+    largest = exe[EXE_PX[-1]]
+    others = [exe[px] for px in EXE_PX[:-1]]
+    largest.save(DESKTOP / "kitty.ico", format="ICO", sizes=[(px, px) for px in EXE_PX], append_images=others)
+    print(f"{DESKTOP.relative_to(HERE.parent)}: window icons {WINDOW_PX} px, kitty.ico {EXE_PX} px")
 
 
 if __name__ == "__main__":

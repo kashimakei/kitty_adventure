@@ -10,6 +10,7 @@ use macroquad::prelude::*;
 use super::squirrel::{faced, hurt_tint, Tumble, TUMBLE_SPIN};
 use super::{Enemy, EnemyCtx, Kind, KittyView, Sfx};
 use crate::consts::*;
+use crate::platform::angle_of;
 use crate::rng::Rng;
 use crate::sprites::{Animator, Assets, Clip};
 
@@ -189,8 +190,8 @@ impl Enemy for Eagle {
             State::Swoop => {
                 // Bend gently toward Kitty; quick feet can still slip out from under the talons
                 let speed = self.vel.length();
-                let heading = self.vel.to_angle();
-                let turn = (to_kitty.to_angle() - heading + PI).rem_euclid(TAU) - PI;
+                let heading = angle_of(self.vel);
+                let turn = (angle_of(to_kitty) - heading + PI).rem_euclid(TAU) - PI;
                 let heading = heading + turn.clamp(-HOMING * STEP, HOMING * STEP);
                 self.vel = Vec2::from_angle(heading) * speed;
                 if self.vel.x * self.facing < MIN_FORWARD {

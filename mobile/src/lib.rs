@@ -13,6 +13,8 @@ pub mod audio;
 pub mod camera;
 pub mod campaign;
 pub mod consts;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+pub mod desktop;
 pub mod effects;
 pub mod enemies;
 pub mod flow;
@@ -53,14 +55,18 @@ use crate::ui::Style;
 use crate::world::{NestGoal, Outcome, Setup, World};
 
 pub fn window_conf() -> Conf {
-    Conf {
+    #[allow(unused_mut)]
+    let mut conf = Conf {
         window_title: "Kitty Adventure".to_owned(),
         window_width: 450,
         window_height: 900,
         high_dpi: true,
         sample_count: 4,
         ..Default::default()
-    }
+    };
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    desktop::configure(&mut conf);
+    conf
 }
 
 /// What's being played.
@@ -332,10 +338,10 @@ fn draw_buttons(menu: &MenuInput, buttons: &[(Rect, &str, Style)], focus: usize,
 }
 
 pub async fn run() {
-    // Desktop runs from mobile/ with the staged files in assets/; the web and Android builds
-    // serve them from their root
+    // Desktop finds its assets/ folder beside the game (see `desktop`); the web and Android
+    // builds serve the files from their root
     #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-    macroquad::file::set_pc_assets_folder("assets");
+    desktop::start();
     // Input reads touches as touches; mirrored as a mouse too, every tap would count twice
     simulate_mouse_with_touch(false);
     let mut input = Input::new();
@@ -365,6 +371,10 @@ pub async fn run() {
         // Also notices the app being put away (Home, a call, a system dialog, a hidden browser
         // tab), so play can pause instead of carrying on without the player
         let (controls, was_away) = input.poll(&view);
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        if input.fullscreen_toggled() {
+            desktop::toggle_fullscreen();
+        }
         let menu = input.menu();
         keyed = (keyed || menu.nav.is_some()) && menu.tap.is_none();
         let back = controls.back || menu.nav == Some(Nav::Back);

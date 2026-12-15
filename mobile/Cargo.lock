@@ -193,6 +193,7 @@ dependencies = [
  "rusty_board",
  "serde",
  "serde_json",
+ "winapi",
 ]
 
 [[package]]

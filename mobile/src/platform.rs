@@ -1,5 +1,14 @@
 //! Bits only some platforms have.
 
+use macroquad::math::Vec2;
+
+/// The angle of `v` (as `v.to_angle()`), worked out in f64. glibc 2.43 gave the f32 `atan2f` a new
+/// version, so calling it would make the Linux build need glibc 2.43 or newer; the f64 one keeps
+/// the game running on Ubuntu 22.04, Debian 12 and the Steam Deck. `./build.sh itch` checks it.
+pub fn angle_of(v: Vec2) -> f32 {
+    (v.y as f64).atan2(v.x as f64) as f32
+}
+
 /// Back on the title screen: tuck the app away like the home button does. Finishing the
 /// activity instead would end the game's native thread, which miniquad starts only once per
 /// process. Elsewhere there's nothing to do.

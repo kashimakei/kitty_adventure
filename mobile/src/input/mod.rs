@@ -71,6 +71,9 @@ const ANDROID_PX_PER_MM: f32 = 16.5;
 const KEY_WALK_SPEED: f32 = 0.45;
 /// A gap this long between frames means the app was hidden (a browser tab just stops drawing).
 const AWAY_FRAME_TIME: f32 = 1.0;
+/// Losing focus this soon after F11 or Alt+Enter is the toggle's own doing (on X11, miniquad
+/// hides and reshows the window to change it), not the player leaving.
+const FULLSCREEN_FOCUS_TIME: f64 = 0.5;
 
 /// The pause button, top right in playfield coordinates.
 const PAUSE_CENTRE: Vec2 = Vec2::from_array([572.0, 92.0]);
@@ -88,6 +91,16 @@ pub enum Raw {
     Touch { id: u64, phase: Phase, x: f32, y: f32 },
     Key { code: KeyCode, down: bool, repeat: bool },
     Minimized,
+    /// F11 or Alt+Enter on desktop. Not a key to the game, so Alt+Enter doesn't also press a
+    /// button.
+    Fullscreen,
+}
+
+/// Whether a key press toggles fullscreen: F11 or Alt+Enter, on desktop (a browser keeps F11 for
+/// itself, and the page's own fullscreen needs a click).
+pub fn is_fullscreen_key(code: KeyCode, mods: KeyMods) -> bool {
+    cfg!(not(any(target_arch = "wasm32", target_os = "android")))
+        && (code == KeyCode::F11 || (mods.alt && matches!(code, KeyCode::Enter | KeyCode::KpEnter)))
 }
 
 /// Collects input events in order between frames; the mouse plays a finger. Public so the tests
@@ -103,6 +116,9 @@ pub struct Recorder {
     pub hover: Option<Vec2>,
     /// Mouse wheel turned since the last frame.
     pub wheel: f32,
+    /// The key of the F11 or Alt+Enter press still held: its repeats (which arrive without Alt
+    /// once Alt is let go) and its release are not keys to the game either.
+    swallowed: Option<KeyCode>,
 }
 
 impl Recorder {
@@ -152,16 +168,32 @@ impl EventHandler for Recorder {
         }
     }
 
-    fn key_down_event(&mut self, code: KeyCode, _mods: KeyMods, repeat: bool) {
+    fn key_down_event(&mut self, code: KeyCode, mods: KeyMods, repeat: bool) {
+        if self.swallowed == Some(code) {
+            return;
+        }
+        if is_fullscreen_key(code, mods) {
+            if !repeat {
+                self.events.push(Raw::Fullscreen);
+            }
+            self.swallowed = Some(code);
+            return;
+        }
         self.events.push(Raw::Key { code, down: true, repeat });
     }
 
     fn key_up_event(&mut self, code: KeyCode, _mods: KeyMods) {
+        if self.swallowed == Some(code) {
+            self.swallowed = None;
+            return;
+        }
         self.events.push(Raw::Key { code, down: false, repeat: false });
     }
 
     fn window_minimized_event(&mut self) {
         self.mouse_down = false;
+        // Its release may never come
+        self.swallowed = None;
         self.events.push(Raw::Minimized);
     }
 }
@@ -271,6 +303,10 @@ pub struct Input {
     menu_input: MenuInput,
     /// The display's density, from the platform where it can tell.
     device_px_per_mm: Option<f32>,
+    /// F11 or Alt+Enter was pressed this frame.
+    fullscreen_toggled: bool,
+    /// When it last was.
+    fullscreen_at: Option<f64>,
 }
 
 impl Default for Input {
@@ -290,6 +326,8 @@ impl Input {
             menu_keys: MenuKeys::default(),
             menu_input: MenuInput::default(),
             device_px_per_mm: platform::pixels_per_mm(),
+            fullscreen_toggled: false,
+            fullscreen_at: None,
         }
     }
 
@@ -314,6 +352,7 @@ impl Input {
             self.release_all();
         }
         let dpi = screen_dpi_scale();
+        self.fullscreen_toggled = false;
         for event in self.recorder.events.drain(..) {
             match event {
                 Raw::Touch { id, phase, x, y } => {
@@ -330,7 +369,11 @@ impl Input {
                     self.keys.release_all();
                     self.menu.release_all();
                     self.menu_keys.release_all();
-                    away = true;
+                    away |= self.fullscreen_at.is_none_or(|at| now - at > FULLSCREEN_FOCUS_TIME);
+                }
+                Raw::Fullscreen => {
+                    self.fullscreen_toggled ^= true;
+                    self.fullscreen_at = Some(now);
                 }
             }
         }
@@ -349,6 +392,11 @@ impl Input {
         let hover = self.recorder.hover.filter(|_| !self.recorder.mouse_down).map(|at| view.to_playfield(at / dpi));
         self.menu_input = MenuInput { hover, wheel: std::mem::take(&mut self.recorder.wheel), nav: self.menu_keys.take(), ..self.menu.take() };
         (controls, away)
+    }
+
+    /// Whether F11 or Alt+Enter was pressed since the last frame (worked out by `poll`).
+    pub fn fullscreen_toggled(&self) -> bool {
+        self.fullscreen_toggled
     }
 
     /// This frame's taps, drags, keys and pointing in menus (worked out by `poll`).

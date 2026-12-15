@@ -4,7 +4,7 @@
 use kitty_mobile::input::touch::{Gestures, Phase, Recogniser, Thresholds, MOUSE_ID, SLIDER_CENTRE, SLIDER_REACH};
 use kitty_mobile::input::{Controls, Keys, Pending, Raw, Recorder};
 use macroquad::math::{vec2, Vec2};
-use macroquad::miniquad::{EventHandler, KeyCode, MouseButton};
+use macroquad::miniquad::{EventHandler, KeyCode, KeyMods, MouseButton};
 
 /// 10 playfield units per mm: dead zone 15, swipe 70.
 fn recogniser() -> Recogniser {
@@ -427,6 +427,29 @@ fn the_mouse_plays_a_finger() {
     recorder.window_minimized_event();
     recorder.mouse_button_up_event(MouseButton::Left, RIGHT.x, RIGHT.y);
     assert_eq!(recorder.events.last(), Some(&Raw::Minimized));
+}
+
+#[test]
+fn fullscreen_keys_are_not_keys_to_the_game() {
+    let alt = KeyMods { alt: true, ..KeyMods::default() };
+    let none = KeyMods::default();
+    let mut recorder = Recorder::default();
+    recorder.key_down_event(KeyCode::F11, none, false);
+    recorder.key_down_event(KeyCode::F11, none, true);
+    recorder.key_up_event(KeyCode::F11, none);
+    assert_eq!(recorder.events.drain(..).collect::<Vec<_>>(), [Raw::Fullscreen]);
+    // Alt let go before Enter: Enter's repeats come without Alt, and still don't press buttons
+    recorder.key_down_event(KeyCode::LeftAlt, alt, false);
+    recorder.key_down_event(KeyCode::Enter, alt, false);
+    recorder.key_up_event(KeyCode::LeftAlt, none);
+    recorder.key_down_event(KeyCode::Enter, none, true);
+    recorder.key_up_event(KeyCode::Enter, none);
+    let events: Vec<_> = recorder.events.drain(..).collect();
+    assert!(events.contains(&Raw::Fullscreen));
+    assert!(!events.iter().any(|e| matches!(e, Raw::Key { code: KeyCode::Enter, .. })), "{events:?}");
+    // Then Enter is Enter again
+    recorder.key_down_event(KeyCode::Enter, none, false);
+    assert_eq!(recorder.events.last(), Some(&Raw::Key { code: KeyCode::Enter, down: true, repeat: false }));
 }
 
 #[test]

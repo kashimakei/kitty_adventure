@@ -26,5 +26,9 @@ serde_json = "1"
 # The same branch physics the pygame game uses, without its Python bindings
 rusty_board = { path = "../Engines", default-features = false }
 
+# The window's size and the crash message on Windows (desktop.rs); miniquad already uses winapi
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3", features = ["winuser", "wingdi", "windef"] }
+
 [profile.release]
 lto = true

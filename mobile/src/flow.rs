@@ -9,7 +9,7 @@ use crate::story::{Friend, Tally};
 
 /// Open to play: the first level, the one after each cleared level, or every one in playtesting.
 pub fn unlocked(save: &SaveData, id: LevelId) -> bool {
-    save.unlock_all || id.0 == 0 || save.cleared(LEVELS[id.0 - 1].key)
+    playtest_unlock(save) || id.0 == 0 || save.cleared(LEVELS[id.0 - 1].key)
 }
 
 /// Where Kitty sits on the map: the first open level not yet cleared, or the last level once
@@ -32,7 +32,13 @@ pub fn rescued(save: &SaveData, friend: Friend) -> bool {
 
 /// The endless climb opens once Luna is home (or for playtesting).
 pub fn endless_unlocked(save: &SaveData) -> bool {
-    save.unlock_all || save.cleared(LevelId::last().def().key)
+    playtest_unlock(save) || save.cleared(LevelId::last().def().key)
+}
+
+/// The playtest builds' hidden unlock-all. Other builds ignore it, so a save made while testing
+/// can't carry it into a release.
+fn playtest_unlock(save: &SaveData) -> bool {
+    cfg!(feature = "playtest") && save.unlock_all
 }
 
 /// Stars won across every level, and how many there are to win.
@@ -196,12 +202,21 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "playtest")]
     fn playtest_unlock_all_opens_everything_but_clears_nothing() {
         let save = SaveData { unlock_all: true, ..SaveData::default() };
         assert!(LevelId::all().all(|id| unlocked(&save, id)));
         assert!(endless_unlocked(&save));
         assert_eq!(newest(&save), LevelId(0));
         assert_eq!(total_stars(&save).0, 0);
+    }
+
+    #[test]
+    #[cfg(not(feature = "playtest"))]
+    fn release_builds_ignore_a_playtest_saves_unlock_all() {
+        let save = SaveData { unlock_all: true, ..SaveData::default() };
+        assert_eq!(LevelId::all().filter(|&id| unlocked(&save, id)).collect::<Vec<_>>(), [LevelId(0)]);
+        assert!(!endless_unlocked(&save));
     }
 
     #[test]
